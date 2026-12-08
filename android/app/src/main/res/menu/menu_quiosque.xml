@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/acao_atualizar"
+        android:title="@string/menu_atualizar" />
+    <item
+        android:id="@+id/acao_stock"
+        android:title="@string/menu_stock" />
+    <item
+        android:id="@+id/acao_terminar_sessao"
+        android:title="@string/menu_terminar_sessao" />
+    <item
+        android:id="@+id/acao_chave_dispositivo"
+        android:title="@string/menu_chave_dispositivo" />
+    <item
+        android:id="@+id/acao_sobre"
+        android:title="@string/menu_sobre" />
+</menu>

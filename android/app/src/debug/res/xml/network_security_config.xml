@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Só existe na variante debug. Permite HTTP apenas para o emulador Android
+     (10.0.2.2) e para localhost; todos os outros destinos exigem HTTPS.
+     Para testar com o IP de um servidor local na rede, acrescente aqui esse
+     endereço em vez de reativar o tráfego HTTP global. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

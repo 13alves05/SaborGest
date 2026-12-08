@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Por omissão, a aplicação só comunica por HTTPS. A variante debug acrescenta
+     uma exceção para o emulador e o localhost (ver src/debug/res/xml). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
