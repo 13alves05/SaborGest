@@ -1,12 +1,17 @@
 package com.saborgest.app
 
 import android.content.Context
+import org.json.JSONException
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.json.JSONObject
+import java.security.InvalidAlgorithmParameterException
 import java.security.KeyStore
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
+import javax.crypto.IllegalBlockSizeException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -45,7 +50,12 @@ internal object ArmazemSessaoQuiosque {
             .toString()
 
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, obterOuCriarChave())
+        try {
+            cipher.init(Cipher.ENCRYPT_MODE, obterOuCriarChave())
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            eliminarEntradaKeystore()
+            cipher.init(Cipher.ENCRYPT_MODE, obterOuCriarChave())
+        }
         val cifrado = cipher.doFinal(dados.toByteArray(Charsets.UTF_8))
         val payload = cipher.iv + cifrado
 
@@ -78,14 +88,15 @@ internal object ArmazemSessaoQuiosque {
                 .toString(Charsets.UTF_8)
             val dados = JSONObject(texto)
             val expiraEm = dados.getLong("expira_em")
+            val token = dados.getString("token")
 
-            if (expiraEm <= System.currentTimeMillis() + 30_000L) {
+            if (token.isBlank() || expiraEm <= System.currentTimeMillis() + 30_000L) {
                 limpar(context)
                 return null
             }
 
             SessaoQuiosqueGuardada(
-                token = dados.getString("token"),
+                token = token,
                 expiraEm = expiraEm,
                 colaborador = IdentidadeColaborador(
                     id = dados.getInt("colaborador_id"),
@@ -94,6 +105,27 @@ internal object ArmazemSessaoQuiosque {
                 ),
                 controlaPausas = dados.getBoolean("controla_pausas")
             )
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            limpar(context)
+            eliminarEntradaKeystore()
+            null
+        } catch (_: BadPaddingException) {
+            // Inclui AEADBadTagException: os dados foram alterados ou não pertencem a esta chave.
+            limpar(context)
+            null
+        } catch (_: IllegalBlockSizeException) {
+            limpar(context)
+            null
+        } catch (_: InvalidAlgorithmParameterException) {
+            limpar(context)
+            null
+        } catch (_: IllegalArgumentException) {
+            limpar(context)
+            null
+        } catch (_: JSONException) {
+            // O conteúdo foi decifrado, mas já não respeita o formato esperado.
+            limpar(context)
+            null
         } catch (_: Exception) {
             // Uma falha temporária do Keystore não deve apagar a sessão guardada.
             null
@@ -113,8 +145,20 @@ internal object ArmazemSessaoQuiosque {
         return store.getKey(ALIAS, null) as? SecretKey
     }
 
+    private fun eliminarEntradaKeystore() {
+        runCatching {
+            val store = KeyStore.getInstance(KEYSTORE)
+            store.load(null)
+            store.deleteEntry(ALIAS)
+        }
+    }
+
     private fun obterOuCriarChave(): SecretKey {
-        chaveExistente()?.let { return it }
+        try {
+            chaveExistente()?.let { return it }
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            eliminarEntradaKeystore()
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         val spec = KeyGenParameterSpec.Builder(
             ALIAS,

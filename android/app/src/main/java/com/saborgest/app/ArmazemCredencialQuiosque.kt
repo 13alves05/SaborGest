@@ -111,9 +111,10 @@ internal object ArmazemCredencialQuiosque
             .put(encrypted)
             .array()
 
-        preferences(context).edit()
+        val guardada = preferences(context).edit()
             .putString(PREFERENCIA_CHAVE_DISPOSITIVO, Base64.encodeToString(payload, Base64.NO_WRAP))
-            .apply()
+            .commit()
+        check(guardada) { "Não foi possível guardar a chave deste tablet neste dispositivo." }
     }
 
     /** Remove a chave guardada, mas mantém a chave do Keystore para uma nova utilização. */
