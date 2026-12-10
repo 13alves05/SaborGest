@@ -1,0 +1,49 @@
+meta {
+  name: 04 - Criar turno de teste
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/gerencia/turnos.php
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  acao: criar
+  colaborador_id: {{employeeId}}
+  inicio_em: "{{testShiftStart}}"
+  fim_em: "{{testShiftEnd}}"
+  naoremunerada_pausa_minutos: 0
+  notas: Teste de integração SaborGest
+}
+
+script:pre-request {
+  bru.setEnvVar("shiftId", "");
+}
+
+script:post-response {
+  const body = res.getBody();
+  if (body && body.ok && body.dados && body.dados.id) {
+    bru.setEnvVar("shiftId", String(body.dados.id));
+  }
+}
+
+tests {
+  test("API devolve uma resposta de sucesso", function () {
+    const body = res.getBody();
+    expect(res.getStatus()).to.be.within(200, 299);
+    expect(body).to.have.property("ok", true);
+    expect(body).to.have.property("dados");
+  });
+}

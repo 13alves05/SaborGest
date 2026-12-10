@@ -1,0 +1,49 @@
+meta {
+  name: 03 - Criar colaborador de teste
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/gerencia/colaboradores.php
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  acao: criar
+  colaborador_codigo: "{{testEmployeeCode}}"
+  primeiro_nome: Ana
+  ultimo_nome: Teste
+  pin: "{{testEmployeePin}}"
+  pode_ver_proprio_horario: true
+}
+
+script:pre-request {
+  bru.setEnvVar("employeeId", "");
+}
+
+script:post-response {
+  const body = res.getBody();
+  if (body && body.ok && body.dados && body.dados.id) {
+    bru.setEnvVar("employeeId", String(body.dados.id));
+  }
+}
+
+tests {
+  test("API devolve uma resposta de sucesso", function () {
+    const body = res.getBody();
+    expect(res.getStatus()).to.be.within(200, 299);
+    expect(body).to.have.property("ok", true);
+    expect(body).to.have.property("dados");
+  });
+}

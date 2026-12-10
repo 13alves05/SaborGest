@@ -1,0 +1,838 @@
+:root {
+    --bg: #f6f4f1;
+    --surface: #fff;
+    --ink: #262420;
+    --muted: #746f68;
+    --line: #e8e1d9;
+    --accent: #87583c;
+    --accent-dark: #68422e;
+    --accent-soft: #f4e8dd;
+    --ok: #23694a;
+    --ok-bg: #e5f3eb;
+    --error: #9b3333;
+    --error-bg: #fbeaea;
+    --shadow: 0 8px 24px rgba(40, 31, 24, .05);
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+a {
+    color: var(--accent);
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+.topbar {
+    height: 76px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 30px;
+    gap: 18px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 800;
+    font-size: 19px;
+    color: var(--ink);
+}
+
+.brand:hover {
+    text-decoration: none;
+}
+
+.topbar-user {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.app-shell {
+    display: grid;
+    grid-template-columns: 230px minmax(0, 1fr);
+    min-height: calc(100vh - 130px);
+}
+
+.sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    padding: 24px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.sidebar nav {
+    display: grid;
+    gap: 5px;
+}
+
+.nav-link {
+    padding: 11px 13px;
+    border-radius: 9px;
+    color: #514b45;
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.nav-link:hover {
+    background: #f7f3ef;
+    text-decoration: none;
+}
+
+.nav-link.active {
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+}
+
+.sidebar-note {
+    font-size: 11px;
+    color: #746f68;
+    padding: 0 12px;
+}
+
+.main-content {
+    max-width: 1400px;
+    width: 100%;
+    padding: 30px;
+    min-width: 0;
+}
+
+.page-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 24px;
+}
+
+.page-heading h1 {
+    font-size: clamp(25px, 3vw, 34px);
+    letter-spacing: -.04em;
+    line-height: 1.1;
+    margin: 0;
+}
+
+.eyebrow {
+    font-size: 10px;
+    letter-spacing: .17em;
+    color: var(--accent);
+    font-weight: 800;
+    margin: 0 0 8px;
+}
+
+.grid {
+    display: grid;
+    gap: 16px;
+}
+
+.grid.cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.card,
+.panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px;
+    box-shadow: var(--shadow);
+}
+
+.card .label {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.card .value {
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: -.04em;
+    margin-top: 8px;
+}
+
+.card .caption {
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 4px;
+}
+
+.panel {
+    margin-top: 18px;
+}
+
+.panel h2 {
+    font-size: 17px;
+    margin: 0 0 16px;
+}
+
+.panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.panel-head h2 {
+    margin: 0;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.field {
+    display: grid;
+    gap: 6px;
+}
+
+.field.full {
+    grid-column: 1 / -1;
+}
+
+.field label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #5a544d;
+}
+
+.field input,
+.field select,
+.field textarea,
+input,
+select,
+textarea {
+    font: inherit;
+}
+
+.field input,
+.field select,
+.field textarea {
+    width: 100%;
+    border: 1px solid #d9d0c7;
+    background: #fff;
+    border-radius: 8px;
+    padding: 10px 11px;
+    color: var(--ink);
+    min-width: 0;
+}
+
+.field textarea {
+    min-height: 80px;
+    resize: vertical;
+}
+
+.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--accent);
+    color: #fff;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.button:hover {
+    background: var(--accent-dark);
+    text-decoration: none;
+}
+
+.button-quiet {
+    background: #fff;
+    color: var(--accent);
+    border-color: var(--line);
+}
+
+.button-small {
+    padding: 7px 10px;
+    font-size: 12px;
+}
+
+.button-danger {
+    background: #fff;
+    color: var(--error);
+    border-color: #edcece;
+}
+
+.inline-form {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+}
+
+.form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin-top: 15px;
+}
+
+.table-wrap {
+    overflow-x: auto;
+    width: 100%;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 700px;
+}
+
+th,
+td {
+    padding: 12px 10px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+    font-size: 13px;
+}
+
+th {
+    font-size: 10px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 800;
+}
+
+tr:last-child td {
+    border-bottom: 0;
+}
+
+.muted {
+    color: var(--muted);
+}
+
+.small {
+    font-size: 12px;
+}
+
+.notice {
+    border-radius: 9px;
+    padding: 12px 14px;
+    margin: 0 0 16px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.notice.success {
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+
+.notice.error {
+    background: var(--error-bg);
+    color: var(--error);
+}
+
+.estado {
+    display: inline-flex;
+    border-radius: 50px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 800;
+    background: #f0eeeb;
+    color: #5c554d;
+}
+
+.estado.pendente,
+.estado.aberta,
+.estado.em_pausa,
+.estado.precisa_revisao {
+    background: #fff2d7;
+    color: #885c08;
+}
+
+.estado.fechada,
+.estado.aprovado {
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+
+.estado.cancelado,
+.estado.rejeitado,
+.estado.anulada {
+    background: #fbeaea;
+    color: #9b3333;
+}
+
+.empty {
+    padding: 25px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.footer {
+    text-align: center;
+    color: #999087;
+    padding: 18px 16px;
+    font-size: 11px;
+}
+
+.login-shell {
+    max-width: 460px;
+    margin: 5vh auto;
+    min-height: 70vh;
+    padding: 0 16px;
+}
+
+.login-shell .page-heading {
+    margin-bottom: 18px;
+}
+
+.login-card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 25px;
+    box-shadow: var(--shadow);
+}
+
+.login-card .field + .field {
+    margin-top: 14px;
+}
+
+.login-card .button {
+    width: 100%;
+    margin-top: 18px;
+}
+
+.hint {
+    background: #faf6f2;
+    border: 1px solid var(--line);
+    padding: 12px;
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 16px;
+}
+
+.toolbar {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: end;
+    margin-bottom: 16px;
+}
+
+.toolbar .field {
+    min-width: 150px;
+}
+
+.toolbar .button {
+    height: 42px;
+}
+
+.list-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.highlight {
+    color: var(--accent);
+    font-weight: 700;
+}
+
+@media (max-width: 1050px) {
+    .grid.cards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .app-shell {
+        grid-template-columns: 190px minmax(0, 1fr);
+    }
+
+    .main-content {
+        padding: 22px;
+    }
+}
+
+@media (max-width: 760px) {
+    .topbar {
+        padding: 12px 16px;
+        height: auto;
+        min-height: 70px;
+        flex-wrap: wrap;
+    }
+
+    .topbar-user {
+        gap: 8px;
+    }
+
+    .app-shell {
+        display: block;
+    }
+
+    .sidebar {
+        padding: 8px 12px;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .sidebar nav {
+        display: flex;
+        overflow-x: auto;
+    }
+
+    .nav-link {
+        white-space: nowrap;
+    }
+
+    .sidebar-note {
+        display: none;
+    }
+
+    .main-content {
+        padding: 18px 14px;
+    }
+
+    .grid.cards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .card {
+        padding: 14px;
+    }
+
+    .card .value {
+        font-size: 25px;
+    }
+
+    .panel {
+        padding: 15px;
+    }
+
+    .form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .field.full {
+        grid-column: auto;
+    }
+
+    .page-heading {
+        margin-bottom: 17px;
+    }
+
+    .topbar-user > span {
+        display: none;
+    }
+}
+
+@media (max-width: 420px) {
+    .grid.cards {
+        grid-template-columns: 1fr;
+    }
+
+    .topbar .button {
+        padding: 8px 9px;
+    }
+}
+
+/* Ajuste do logótipo SaborGest */
+.topbar {
+    height: auto;
+    min-height: 84px;
+}
+
+.brand img {
+    display: block;
+    width: 300px;
+    max-width: 55vw;
+    height: auto;
+}
+
+@media (max-width: 760px) {
+    .topbar {
+        min-height: 76px;
+    }
+
+    .brand img {
+        width: 240px;
+        max-width: 58vw;
+    }
+}
+
+/* Gestão de stock: formulários e cartões adaptados a ecrãs pequenos. */
+.stock-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.stock-summary .card {
+    min-width: 0;
+}
+
+.stock-quantity {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.stock-quantity input {
+    width: 100px;
+    min-width: 80px;
+}
+
+.stock-low {
+    color: var(--error);
+    font-weight: 800;
+}
+
+.stock-ok {
+    color: var(--ok);
+    font-weight: 800;
+}
+
+.stock-scan-row {
+    display: flex;
+    gap: 8px;
+    align-items: end;
+}
+
+.stock-scan-row .field {
+    flex: 1;
+    min-width: 0;
+}
+
+.stock-product-name {
+    font-weight: 800;
+}
+
+@media (max-width: 760px) {
+    .stock-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .stock-scan-row {
+        display: grid;
+        grid-template-columns: 1fr;
+    }
+
+    .stock-quantity input {
+        width: 100%;
+    }
+
+    .stock-quantity .button {
+        flex: 1;
+    }
+}
+
+.painel-leitor { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #171717; color: #fff; }
+.painel-leitor video { display: block; width: 100%; max-height: 320px; object-fit: contain; border-radius: 8px; background: #000; }
+.painel-leitor .muted { color: #eee; }
+.stock-scan-row { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; }
+.stock-scan-row .field { flex: 1; min-width: 190px; }
+@media (max-width: 600px) { .stock-scan-row { display: grid; grid-template-columns: 1fr; } .stock-scan-row .field { min-width: 0; } .stock-scan-row .button { width: 100%; } }
+
+/* O atributo hidden perdia contra display:inline-flex de .button e display:flex de .stock-scan-row */
+[hidden] { display: none !important; }
+
+/* Mantém um indicador visível ao navegar com teclado. */
+:focus-visible {
+    outline: 3px solid var(--accent-dark);
+    outline-offset: 3px;
+}
+
+/* Classes que substituem estilos inline (necessário para a política CSP). */
+.value-small { font-size: 19px; }
+.grid-compact { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.swap-decision-form { min-width: 240px; }
+.correction-form { margin-top: 0.5rem; }
+
+/* ---------- Identidade visual (padaria): títulos com serifa, dourado trigo ---------- */
+:root {
+    --trigo: #d9a441;
+    --trigo-suave: #fbf1da;
+    --titulo: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+}
+
+h1, h2, .page-heading h1, .panel h2, .boas-vindas h2 {
+    font-family: var(--titulo);
+    font-weight: 700;
+    letter-spacing: 0;
+}
+
+.page-heading h1 {
+    font-size: 2.1rem;
+}
+
+.eyebrow {
+    text-transform: none;
+    letter-spacing: .02em;
+    font-size: 13px;
+}
+
+.dica {
+    margin: 6px 0 0;
+    max-width: 62ch;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.5;
+}
+
+.card {
+    border-radius: 8px;
+    box-shadow: none;
+    border: 1px solid var(--line);
+    border-top: 4px solid var(--trigo);
+}
+
+.panel {
+    border-radius: 8px;
+    box-shadow: none;
+}
+
+.sidebar {
+    background: #fffaf3;
+}
+
+.nav-link {
+    border-radius: 6px;
+    border-left: 4px solid transparent;
+}
+
+.nav-link.active {
+    border-left-color: var(--trigo);
+    background: var(--trigo-suave);
+}
+
+.boas-vindas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+    padding: 20px 24px;
+    background: var(--trigo-suave);
+    border: 1px solid #ecd9ae;
+    border-radius: 8px;
+}
+
+.boas-vindas h2 {
+    margin: 0;
+    font-size: 1.6rem;
+}
+
+.boas-vindas p {
+    margin: 4px 0 0;
+    color: var(--muted);
+}
+
+.acoes-rapidas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.primeiros-passos ol,
+.passos-ajuda {
+    margin: 12px 0 0;
+    padding-left: 22px;
+    line-height: 1.9;
+}
+
+.primeiros-passos li.feito a {
+    color: var(--muted);
+    text-decoration: line-through;
+}
+
+.ajuda p,
+.ajuda li {
+    max-width: 70ch;
+    line-height: 1.6;
+}
+
+.ajuda details {
+    border-top: 1px solid var(--line);
+    padding: 10px 0;
+}
+
+.ajuda summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.ajuda td {
+    padding: 10px 12px 10px 0;
+    vertical-align: top;
+}
+
+.notice,
+.button,
+input,
+select,
+textarea {
+    border-radius: 6px;
+}
+
+@media (max-width: 720px) {
+    .boas-vindas {
+        padding: 16px;
+    }
+
+    .acoes-rapidas .button {
+        flex: 1 1 100%;
+        text-align: center;
+    }
+}
+
+.eyebrow::first-letter {
+    text-transform: uppercase;
+}
+
+.grid.cards {
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+.login-logo {
+    display: block;
+    width: 260px;
+    max-width: 100%;
+    margin: 0 auto 18px;
+}
+
+/* Tablet e ecrãs tácteis: alvos de toque maiores e formulários mais legíveis. */
+@media (pointer: coarse), (max-width: 1100px) {
+  .button, button, .btn { min-height: 48px; padding-left: 20px; padding-right: 20px; font-size: 1.05rem; }
+  input, select, textarea { min-height: 48px; font-size: 1.05rem; }
+  nav a, .nav a { min-height: 48px; display: inline-flex; align-items: center; }
+  table td, table th { padding-top: 14px; padding-bottom: 14px; }
+  .acoes-rapidas a { min-height: 88px; font-size: 1.15rem; }
+}

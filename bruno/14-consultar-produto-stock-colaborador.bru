@@ -1,0 +1,29 @@
+meta {
+  name: 14 - Consultar produto por código de barras como colaborador
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/quiosque/produto-stock.php?codigo_barras={{testBarcode}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{employeeToken}}
+}
+
+headers {
+  Accept: application/json
+  X-Kiosk-Device-Key: {{kioskDeviceKey}}
+}
+
+tests {
+  test("API devolve uma resposta de sucesso", function () {
+    const body = res.getBody();
+    expect(res.getStatus()).to.be.within(200, 299);
+    expect(body).to.have.property("ok", true);
+    expect(body).to.have.property("dados");
+  });
+}

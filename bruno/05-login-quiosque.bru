@@ -1,0 +1,42 @@
+meta {
+  name: 05 - Login quiosque por PIN
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/quiosque/iniciar-sessao.php
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+  X-Kiosk-Device-Key: {{kioskDeviceKey}}
+}
+
+body:json {
+  colaborador_id: {{employeeId}}
+  pin: "{{testEmployeePin}}"
+}
+
+script:pre-request {
+  bru.setEnvVar("employeeToken", "");
+}
+
+script:post-response {
+  const body = res.getBody();
+  if (body && body.ok && body.dados && body.dados.token) {
+    bru.setEnvVar("employeeToken", body.dados.token);
+  }
+}
+
+tests {
+  test("API devolve uma resposta de sucesso", function () {
+    const body = res.getBody();
+    expect(res.getStatus()).to.be.within(200, 299);
+    expect(body).to.have.property("ok", true);
+    expect(body).to.have.property("dados");
+  });
+}

@@ -1,0 +1,16 @@
+# Proteção HTTP para Apache 2.4 / XAMPP. Os includes locais do PHP continuam a funcionar.
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(\.git|\.github|base_dados|comum|android|bruno|utilitarios|documentacao|docs|tests|scripts|vendor)(/|$) - [F,END,NC]
+</IfModule>
+
+# Bloqueia configuração privada, metadados e ficheiros de desenvolvimento.
+<FilesMatch "(?i)^(configuracao\.php|configuracao\.exemplo\.php|\.gitignore|\.gitattributes|\.gitmodules|README\.md|LEIA_PRIMEIRO\.md|web\.config)$">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "(?i)(^\.|\.(sql|log|bak|old|tmp|ps1|bat|sh|ya?ml|zip|7z|tar|gz|env)$)">
+    Require all denied
+</FilesMatch>

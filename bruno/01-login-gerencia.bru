@@ -1,0 +1,41 @@
+meta {
+  name: 01 - Login gerência
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/autenticacao/iniciar-sessao.php
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  login: "{{adminLogin}}"
+  palavra_passe: "{{adminPassword}}"
+}
+
+script:pre-request {
+  bru.setEnvVar("adminToken", "");
+}
+
+script:post-response {
+  const body = res.getBody();
+  if (body && body.ok && body.dados && body.dados.token) {
+    bru.setEnvVar("adminToken", body.dados.token);
+  }
+}
+
+tests {
+  test("API devolve uma resposta de sucesso", function () {
+    const body = res.getBody();
+    expect(res.getStatus()).to.be.within(200, 299);
+    expect(body).to.have.property("ok", true);
+    expect(body).to.have.property("dados");
+  });
+}

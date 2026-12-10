@@ -1,0 +1,34 @@
+meta {
+  name: 07 - Registar entrada
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/quiosque/picar.php
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{employeeToken}}
+}
+
+headers {
+  Accept: application/json
+  X-Kiosk-Device-Key: {{kioskDeviceKey}}
+  Content-Type: application/json
+}
+
+body:json {
+  acao: entrada
+}
+
+tests {
+  test("API devolve uma resposta de sucesso", function () {
+    const body = res.getBody();
+    expect(res.getStatus()).to.be.within(200, 299);
+    expect(body).to.have.property("ok", true);
+    expect(body).to.have.property("dados");
+  });
+}

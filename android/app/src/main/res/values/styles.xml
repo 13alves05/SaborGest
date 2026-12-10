@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.SaborGest" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">#87583C</item>
+        <item name="colorPrimaryDark">#68422E</item>
+        <item name="colorAccent">#87583C</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#F6F4F1</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+    </style>
+</resources>

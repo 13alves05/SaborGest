@@ -1,0 +1,28 @@
+meta {
+  name: 12 - Relatório de horas
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/gerencia/horas.php?de={{fromDate}}&ate={{toDate}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+headers {
+  Accept: application/json
+}
+
+tests {
+  test("API devolve uma resposta de sucesso", function () {
+    const body = res.getBody();
+    expect(res.getStatus()).to.be.within(200, 299);
+    expect(body).to.have.property("ok", true);
+    expect(body).to.have.property("dados");
+  });
+}

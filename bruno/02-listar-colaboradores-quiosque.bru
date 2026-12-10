@@ -1,0 +1,25 @@
+meta {
+  name: 02 - Listar colaboradores do quiosque
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/quiosque/colaboradores.php
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  X-Kiosk-Device-Key: {{kioskDeviceKey}}
+}
+
+tests {
+  test("API devolve uma resposta de sucesso", function () {
+    const body = res.getBody();
+    expect(res.getStatus()).to.be.within(200, 299);
+    expect(body).to.have.property("ok", true);
+    expect(body).to.have.property("dados");
+  });
+}

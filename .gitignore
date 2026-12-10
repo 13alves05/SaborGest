@@ -1,0 +1,64 @@
+# Configuracao privada
+/configuracao.php
+**/configuracao.php
+.env
+.env.*
+!.env.example
+
+# Dependencias PHP
+
+# Android Studio e Gradle
+/android/.gradle/
+/android/**/build/
+/android/local.properties
+**/.idea/
+*.iml
+
+# Ambiente Bruno local com credenciais privadas
+/bruno/environments/Local.private.bru
+
+# Ficheiros temporarios
+*.log
+*.tmp
+*.bak
+*.old
+.DS_Store
+Thumbs.db
+
+# Backups de bases de dados
+/base_dados/backups/
+
+# Pacotes locais de submissão
+/app_web.zip
+/SaborGest-Android-1Entrega.zip
+
+# Dependencias PHP
+/vendor/
+**/vendor/
+
+# Credenciais, chaves e certificados privados
+**/*.private.bru
+*.pem
+*.key
+*.jks
+*.keystore
+*.p12
+*.pfx
+/android/key.properties
+**/key.properties
+
+# Configuracoes locais e artefactos Android
+.gradle/
+.kotlin/
+**/build/
+*.apk
+*.aab
+*.class
+*.iml
+local.properties
+**/local.properties
+
+# Ficheiros temporarios adicionais
+*.cache
+*.swp
+*.swo
