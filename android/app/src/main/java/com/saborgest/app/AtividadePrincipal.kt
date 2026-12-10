@@ -1,7 +1,10 @@
 package com.saborgest.app
 
+import android.Manifest
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -10,6 +13,7 @@ import android.widget.EditText
 import android.widget.PopupMenu
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.lifecycle.lifecycleScope
 import com.google.gson.JsonParser
@@ -23,6 +27,7 @@ import java.time.OffsetDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 /*
@@ -33,24 +38,45 @@ class AtividadePrincipal : AppCompatActivity()
 {
     private lateinit var binding: AtividadePrincipalBinding
 
+    private val notificacoesPermissaoLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { concedida ->
+            if (concedida) {
+                sincronizarNotificacoes()
+                carregarEstado()
+            }
+        }
+
     private val itensColaboradores = mutableListOf<ItemColaborador>()
     private var colaboradorSelecionado: ItemColaborador? = null
     private lateinit var adaptadorColaboradores: AdaptadorColaboradores
 
+    private val consultaStockLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.data?.getBooleanExtra(AtividadeConsultaStock.EXTRA_SESSAO_INVALIDA, false) == true) {
+                limparSessao(false)
+                mostrarMensagem(getString(R.string.stock_colaborador_sessao_expirada), true)
+            }
+        }
     private val detalheColaboradorLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == RESULT_OK) {
                 val id = result.data?.getIntExtra(AtividadeDetalheColaborador.EXTRA_ID, -1) ?: -1
                 colaboradorSelecionado = itensColaboradores.firstOrNull { it.id == id }
                 adaptadorColaboradores.atualizar(itensColaboradores, colaboradorSelecionado?.id)
-                binding.btnEntrar.isEnabled = colaboradorSelecionado != null
+                if (colaboradorSelecionado != null) {
+                    binding.campoCodigoColaborador.setText(colaboradorSelecionado!!.codigoColaborador)
+                }
+                binding.btnEntrar.isEnabled = true
             }
         }
     private var chaveDispositivoQuiosque: String? = null
     private var tokenAcesso: String? = null
     private var colaboradorAtual: IdentidadeColaborador? = null
     private var estadoAtual: DadosEstadoQuiosque? = null
-    private var controlaPausas: Boolean = false
+
+    // Cada logout invalida os callbacks associados à sessão anterior.
+    private var geracaoSessao = 0L
+    private val pedidosAtivosPorGeracao = mutableMapOf<Long, Int>()
 
     /** Prepara o ecrã do quiosque e carrega a lista de colaboradores. */
     override fun onCreate(savedInstanceState: Bundle?)
@@ -63,6 +89,7 @@ class AtividadePrincipal : AppCompatActivity()
         // O View Binding liga o Kotlin aos elementos definidos em atividade_principal.xml.
         binding = AtividadePrincipalBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        NotificadorTurno.criarCanal(this)
 
         adaptadorColaboradores = AdaptadorColaboradores { abrirDetalheColaborador(it) }
         binding.listaColaboradores.layoutManager = LinearLayoutManager(this)
@@ -84,6 +111,10 @@ class AtividadePrincipal : AppCompatActivity()
         }
         if (!chaveDispositivoQuiosque.isNullOrBlank()) {
             carregarColaboradores()
+        }
+        if (tokenAcesso != null) {
+            sincronizarNotificacoes()
+            carregarEstado()
         }
     }
 
@@ -143,14 +174,25 @@ class AtividadePrincipal : AppCompatActivity()
         }
         binding.btnPicar.setOnClickListener {
             val action = estadoAtual?.proximaAcao ?: return@setOnClickListener
-            if (action !in setOf("entrada", "saida", "inicio_pausa", "fim_pausa"))
+            if (action !in setOf("entrada", "saida", "fim_pausa"))
             {
                 return@setOnClickListener
             }
             confirmarPicagem(action)
         }
-        binding.btnPausa.setOnClickListener { confirmarPicagem("inicio_pausa") }
         binding.btnHorario.setOnClickListener { carregarHorario() }
+        binding.btnConsultarStock.setOnClickListener {
+            val token = tokenAcesso
+            val chave = chaveDispositivoQuiosque
+            if (token.isNullOrBlank() || chave.isNullOrBlank()) {
+                mostrarMensagem(getString(R.string.stock_colaborador_sessao_necessaria), true)
+            } else {
+                consultaStockLauncher.launch(Intent(this, AtividadeConsultaStock::class.java).apply {
+                    putExtra(AtividadeConsultaStock.EXTRA_TOKEN, token)
+                    putExtra(AtividadeConsultaStock.EXTRA_CHAVE_DISPOSITIVO, chave)
+                })
+            }
+        }
         binding.btnTerminar.setOnClickListener { limparSessao(limparMensagem = false) }
     }
 
@@ -175,9 +217,13 @@ class AtividadePrincipal : AppCompatActivity()
             .create()
 
         // O diálogo é outra janela: o FLAG_SECURE do ecrã não o protege.
-        dialog.window?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-
+        // A janela só existe depois de show(); aplicar a proteção em onShow evita
+        // que a chave do dispositivo apareça em capturas ou na miniatura do diálogo.
         dialog.setOnShowListener {
+            dialog.window?.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE
+            )
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val candidate = input.text.toString().trim().lowercase(Locale.ROOT)
                 if (!candidate.matches(Regex("^[a-f0-9]{64}$"))) {
@@ -214,6 +260,7 @@ class AtividadePrincipal : AppCompatActivity()
                 }
                 preencherColaboradores(data)
             },
+            validarGeracaoSessao = false,
             aoNaoAutorizado = {
                 chaveDispositivoQuiosque = null
                 ArmazemCredencialQuiosque.clear(this)
@@ -229,10 +276,12 @@ class AtividadePrincipal : AppCompatActivity()
         itensColaboradores.addAll(data.colaboradores)
         if (colaboradorSelecionado != null && itensColaboradores.none { it.id == colaboradorSelecionado!!.id }) {
             colaboradorSelecionado = null
+            binding.campoCodigoColaborador.setText("")
         }
 
         adaptadorColaboradores.atualizar(itensColaboradores, colaboradorSelecionado?.id)
-        binding.btnEntrar.isEnabled = colaboradorSelecionado != null
+        // O código pode ser escrito manualmente; a lista é apenas uma ajuda para preencher o campo.
+        binding.btnEntrar.isEnabled = true
 
         if (itensColaboradores.isEmpty()) {
             mostrarMensagem(getString(R.string.sem_colaboradores), error = true)
@@ -265,6 +314,18 @@ class AtividadePrincipal : AppCompatActivity()
                     }
                     R.id.acao_stock -> {
                         startActivity(Intent(this@AtividadePrincipal, AtividadeStock::class.java))
+                        true
+                    }
+                    R.id.acao_notificacoes -> {
+                        carregarNotificacoes()
+                        true
+                    }
+                    R.id.acao_trocas -> {
+                        carregarPedidosTroca()
+                        true
+                    }
+                    R.id.acao_disponibilidade_trocas -> {
+                        gerirDisponibilidadeTrocas()
                         true
                     }
                     R.id.acao_terminar_sessao -> {
@@ -305,7 +366,6 @@ class AtividadePrincipal : AppCompatActivity()
 
         tokenAcesso = sessao.token
         colaboradorAtual = sessao.colaborador
-        controlaPausas = sessao.controlaPausas
         binding.txtNomeColaborador.text = getString(R.string.nome_colaborador, sessao.colaborador.nome)
         binding.painelInicioSessao.visibility = View.GONE
         binding.painelAcoes.visibility = View.VISIBLE
@@ -313,17 +373,20 @@ class AtividadePrincipal : AppCompatActivity()
             if (sessao.colaborador.podeVerProprioHorario) View.VISIBLE else View.GONE
         mostrarMensagem(getString(R.string.sessao_recuperada))
         carregarEstado()
+        sincronizarNotificacoes()
     }
 
-    // O PIN identifica o colaborador, mas a validação final é sempre feita pela API.
+    // O código identifica o colaborador; o PIN e a chave do tablet são validados pela API.
     /** Valida os dados introduzidos e inicia a sessão do colaborador. */
     private fun iniciarSessaoColaborador()
     {
         val colaborador = colaboradorSelecionado
 
-        if (colaborador == null)
+        val codigoColaborador = binding.campoCodigoColaborador.text.toString().trim()
+            .ifBlank { colaborador?.codigoColaborador.orEmpty() }
+        if (codigoColaborador.isBlank() || codigoColaborador.length > 24)
         {
-            mostrarMensagem(getString(R.string.colaboradores_indisponiveis), true)
+            binding.campoCodigoColaborador.error = getString(R.string.codigo_colaborador_obrigatorio)
             return
         }
         val pin = binding.campoPin.text.toString().trim()
@@ -338,10 +401,9 @@ class AtividadePrincipal : AppCompatActivity()
             pedirChaveDispositivo()
             return
         }
-        executarPedido({ ClienteApi.service.iniciarSessaoQuiosque(chaveDispositivo, PedidoInicioSessaoQuiosque(colaborador.id, pin)) }) { data ->
+        executarPedido({ ClienteApi.service.iniciarSessaoQuiosque(chaveDispositivo, PedidoInicioSessaoQuiosque(codigoColaborador, pin)) }) { data ->
             tokenAcesso = data.token
             colaboradorAtual = data.colaborador
-            controlaPausas = data.controlaPausas
             runCatching {
                 ArmazemSessaoQuiosque.guardar(
                     this,
@@ -354,11 +416,16 @@ class AtividadePrincipal : AppCompatActivity()
                 mostrarMensagem(getString(R.string.sessao_nao_guardada), true)
             }
             binding.txtNomeColaborador.text = getString(R.string.nome_colaborador, data.colaborador.nome)
+            colaboradorSelecionado = null
+            adaptadorColaboradores.atualizar(itensColaboradores, null)
+            binding.campoCodigoColaborador.setText("")
             binding.campoPin.setText("")
             binding.painelInicioSessao.visibility = View.GONE
             binding.painelAcoes.visibility = View.VISIBLE
             binding.btnHorario.visibility = if (data.colaborador.podeVerProprioHorario) View.VISIBLE else View.GONE
+            pedirPermissaoNotificacoes()
             carregarEstado()
+            sincronizarNotificacoes()
         }
     }
 
@@ -370,6 +437,7 @@ class AtividadePrincipal : AppCompatActivity()
         executarPedido({ ClienteApi.service.estado("Bearer $token", chaveDispositivo) }) { state ->
             estadoAtual = state
             apresentarEstado(state)
+            colaboradorAtual?.id?.let { NotificadorTurno.lembrarProximoTurno(this, it, state.proximoTurno) }
         }
     }
 
@@ -415,9 +483,6 @@ class AtividadePrincipal : AppCompatActivity()
                 binding.btnPicar.isEnabled = false
             }
         }
-        val mostrarPausa = controlaPausas && state.picagem?.estado == "aberta" && action == "saida"
-        binding.btnPausa.visibility = if (mostrarPausa) View.VISIBLE else View.GONE
-        binding.btnPausa.isEnabled = mostrarPausa
     }
 
     /** Pede confirmação antes de registar uma picagem. */
@@ -426,7 +491,6 @@ class AtividadePrincipal : AppCompatActivity()
         val (title, mensagem) = when (action) {
             "entrada" -> getString(R.string.confirmar_entrada) to getString(R.string.confirmar_entrada_mensagem)
             "saida" -> getString(R.string.confirmar_saida) to getString(R.string.confirmar_saida_mensagem)
-            "inicio_pausa" -> getString(R.string.iniciar_pausa) to getString(R.string.confirmar_inicio_pausa)
             else -> getString(R.string.terminar_pausa) to getString(R.string.confirmar_fim_pausa)
         }
         AlertDialog.Builder(this)
@@ -476,7 +540,7 @@ class AtividadePrincipal : AppCompatActivity()
         }
         val month = YearMonth.now(ZoneId.of("Europe/Lisbon")).toString()
         executarPedido({ ClienteApi.service.horario("Bearer $token", chaveDispositivo, month) }) { result ->
-            val formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale("pt", "PT"))
+            val formatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(Locale.getDefault())
             val entries = mutableListOf<Pair<String, String>>()
             result.turnos.filter { it.estado == "agendado" }.forEach { turno ->
                 val startValue = interpretarIso(turno.comecaEm)
@@ -507,10 +571,8 @@ class AtividadePrincipal : AppCompatActivity()
             result.diasFolga.filter { it.estado == "agendado" }.forEach { folga ->
                 val etiquetaData = try {
                     LocalDate.parse(folga.dataTrabalho).format(
-                        DateTimeFormatter.ofPattern(
-                            "dd/MM/yyyy",
-                            Locale("pt", "PT")
-                        )
+                        DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
+                            .withLocale(Locale.getDefault())
                     )
                 } catch (_: Exception) { folga.dataTrabalho }
                 val details = buildString {
@@ -530,9 +592,308 @@ class AtividadePrincipal : AppCompatActivity()
                 lines.joinToString("\n\n")
             }
             AlertDialog.Builder(this)
-                .setTitle(getString(R.string.titulo_horario, month))
+                .setTitle(getString(
+                    R.string.titulo_horario,
+                    YearMonth.parse(month).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+                ))
                 .setMessage(text)
                 .setPositiveButton(getString(R.string.fechar), null)
+                .show()
+        }
+    }
+
+    private fun pedirPermissaoNotificacoes()
+    {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.notificacao_permissao_titulo)
+                .setMessage(R.string.notificacao_permissao_mensagem)
+                .setNegativeButton(R.string.voltar, null)
+                .setPositiveButton(R.string.continuar) { _, _ ->
+                    notificacoesPermissaoLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                .show()
+        }
+    }
+
+    /** Sincroniza avisos quando a sessão está ativa; a sessão curta impede polling fiável em segundo plano. */
+    private fun sincronizarNotificacoes()
+    {
+        val token = tokenAcesso ?: return
+        val chave = chaveDispositivoQuiosque ?: return
+        val colaboradorId = colaboradorAtual?.id ?: return
+        val geracaoPedido = geracaoSessao
+        lifecycleScope.launch {
+            try {
+                val resposta = withContext(Dispatchers.IO) {
+                    ClienteApi.service.notificacoes("Bearer $token", chave, 1)
+                }
+                // Uma resposta tardia nunca pode publicar avisos para uma sessão terminada.
+                if (geracaoPedido != geracaoSessao || tokenAcesso != token || colaboradorAtual?.id != colaboradorId) {
+                    return@launch
+                }
+                if (resposta.isSuccessful) {
+                    resposta.body()?.data?.let { dados ->
+                        NotificadorTurno.notificarNovas(this@AtividadePrincipal, colaboradorId, dados)
+                    }
+                }
+            } catch (_: Exception) {
+                // A caixa continua disponível no menu; uma falha de rede não altera a sessão nem a picagem.
+            }
+        }
+    }
+
+    /** Consulta as notificações do próprio colaborador e permite marcá-las como lidas. */
+    private fun carregarNotificacoes()
+    {
+        val token = tokenAcesso
+        val chaveDispositivo = chaveDispositivoQuiosque
+        if (token.isNullOrBlank() || chaveDispositivo.isNullOrBlank()) {
+            mostrarMensagem(getString(R.string.notificacoes_login_necessario), true)
+            return
+        }
+
+        executarPedido(request = {
+            ClienteApi.service.notificacoes("Bearer $token", chaveDispositivo)
+        }) { result ->
+            val mensagem = if (result.notificacoes.isEmpty()) {
+                getString(R.string.notificacoes_vazias)
+            } else {
+                result.notificacoes.joinToString("\n\n") { aviso ->
+                    val estado = if (aviso.lidaEm == null) getString(R.string.notificacao_nao_lida)
+                        else getString(R.string.notificacao_lida)
+                    "${aviso.titulo}\n${aviso.mensagem}\n${formatarDataHora(aviso.criadoEm)} · $estado"
+                }
+            }
+            val dialogo = AlertDialog.Builder(this@AtividadePrincipal)
+                .setTitle(R.string.notificacoes_titulo)
+                .setMessage(mensagem)
+                .setPositiveButton(R.string.fechar, null)
+            if (result.naoLidas > 0) {
+                dialogo.setNeutralButton(R.string.notificacoes_marcar_lidas) { _, _ ->
+                    executarPedido(request = {
+                        ClienteApi.service.atualizarNotificacoes(
+                            "Bearer $token", chaveDispositivo, PedidoAtualizarNotificacoes("marcar_todas_lidas")
+                        )
+                    }) {
+                        mostrarMensagem(getString(R.string.notificacoes_marcadas))
+                        carregarNotificacoes()
+                    }
+                }
+            }
+            dialogo.show()
+        }
+    }
+
+    /**
+     * Consulta apenas os pedidos em que participa o colaborador autenticado.
+     * A API aplica a restrição ao colaborador da sessão, sem aceitar IDs arbitrários.
+     */
+    private fun carregarPedidosTroca()
+    {
+        val token = tokenAcesso
+        val chaveDispositivo = chaveDispositivoQuiosque
+        if (token.isNullOrBlank() || chaveDispositivo.isNullOrBlank()) {
+            mostrarMensagem(getString(R.string.trocas_login_necessario), true)
+            return
+        }
+
+        executarPedido(
+            request = { ClienteApi.service.pedidosTroca("Bearer $token", chaveDispositivo) }
+        ) { result ->
+            val pedidos = result.pedidos
+            val mensagem = if (pedidos.isEmpty()) {
+                getString(R.string.trocas_vazias)
+            } else {
+                pedidos.joinToString("\n\n") { pedido ->
+                    val estado = when (pedido.estado.lowercase(Locale.ROOT)) {
+                        "pendente" -> getString(R.string.troca_pendente)
+                        "aprovado", "aprovada" -> getString(R.string.troca_aprovada)
+                        "rejeitado", "rejeitada" -> getString(R.string.troca_rejeitada)
+                        "cancelado", "cancelada" -> getString(R.string.troca_cancelada)
+                        else -> getString(R.string.troca_estado_desconhecido, pedido.estado)
+                    }
+                    buildString {
+                        append(
+                            getString(
+                                R.string.troca_linha,
+                                "${pedido.requerentePrimeiroNome} ${pedido.requerenteUltimoNome}".trim(),
+                                "${pedido.alvoPrimeiroNome} ${pedido.alvoUltimoNome}".trim(),
+                                formatarDataHora(pedido.requerenteInicioEm),
+                                formatarDataHora(pedido.alvoInicioEm),
+                                estado
+                            )
+                        )
+                        if (!pedido.notaPedido.isNullOrBlank()) {
+                            append("\n")
+                            append(getString(R.string.troca_nota_pedido, pedido.notaPedido))
+                        }
+                        if (!pedido.notaDecisao.isNullOrBlank()) {
+                            append("\n")
+                            append(getString(R.string.troca_nota_decisao, pedido.notaDecisao))
+                        }
+                    }
+                }
+            }
+
+            AlertDialog.Builder(this@AtividadePrincipal)
+                .setTitle(R.string.trocas_titulo)
+                .setMessage(mensagem)
+                .setPositiveButton(R.string.fechar, null)
+                .setNeutralButton(R.string.novo_pedido_troca) { _, _ -> carregarOpcoesTroca() }
+                .show()
+        }
+    }
+
+    /** Permite ao próprio colaborador ativar ou retirar a partilha dos seus turnos elegíveis. */
+    private fun gerirDisponibilidadeTrocas()
+    {
+        val token = tokenAcesso
+        val chaveDispositivo = chaveDispositivoQuiosque
+        if (token.isNullOrBlank() || chaveDispositivo.isNullOrBlank()) {
+            mostrarMensagem(getString(R.string.trocas_login_necessario), true)
+            return
+        }
+
+        executarPedido(
+            request = { ClienteApi.service.pedidosTroca("Bearer $token", chaveDispositivo, 1) }
+        ) { estado ->
+            val novoEstado = !estado.aceitaTrocasTurno
+            AlertDialog.Builder(this@AtividadePrincipal)
+                .setTitle(R.string.menu_disponibilidade_trocas)
+                .setMessage(
+                    if (novoEstado) getString(R.string.troca_ativar_confirmacao)
+                    else getString(R.string.troca_desativar_confirmacao)
+                )
+                .setNegativeButton(R.string.voltar, null)
+                .setPositiveButton(
+                    if (novoEstado) R.string.troca_ativar else R.string.troca_desativar
+                ) { _, _ ->
+                    val tokenAtual = tokenAcesso
+                    val chaveAtual = chaveDispositivoQuiosque
+                    if (tokenAtual.isNullOrBlank() || chaveAtual.isNullOrBlank()) {
+                        limparSessao(false)
+                        return@setPositiveButton
+                    }
+                    executarPedido(
+                        request = {
+                            ClienteApi.service.definirDisponibilidadeTrocas(
+                                "Bearer $tokenAtual",
+                                chaveAtual,
+                                PedidoDisponibilidadeTroca(aceita = novoEstado)
+                            )
+                        }
+                    ) {
+                        mostrarMensagem(
+                            if (novoEstado) getString(R.string.troca_ativada)
+                            else getString(R.string.troca_desativada)
+                        )
+                    }
+                }
+                .show()
+        }
+    }
+
+    /** Carrega apenas turnos futuros elegíveis, sem nomes ou dados pessoais de outros colaboradores. */
+    private fun carregarOpcoesTroca()
+    {
+        val token = tokenAcesso
+        val chaveDispositivo = chaveDispositivoQuiosque
+        if (token.isNullOrBlank() || chaveDispositivo.isNullOrBlank()) {
+            mostrarMensagem(getString(R.string.trocas_login_necessario), true)
+            return
+        }
+
+        executarPedido(
+            request = { ClienteApi.service.pedidosTroca("Bearer $token", chaveDispositivo, 1) }
+        ) { opcoes ->
+            if (opcoes.turnosProprios.isEmpty()) {
+                AlertDialog.Builder(this@AtividadePrincipal)
+                    .setTitle(R.string.novo_pedido_troca)
+                    .setMessage(R.string.troca_sem_turnos_proprios)
+                    .setPositiveButton(R.string.fechar, null)
+                    .show()
+                return@executarPedido
+            }
+            if (opcoes.turnosDisponiveis.isEmpty()) {
+                AlertDialog.Builder(this@AtividadePrincipal)
+                    .setTitle(R.string.novo_pedido_troca)
+                    .setMessage(R.string.troca_sem_turnos_disponiveis)
+                    .setPositiveButton(R.string.fechar, null)
+                    .show()
+                return@executarPedido
+            }
+
+            val proprios = opcoes.turnosProprios
+            val propriosLabels = proprios.map {
+                getString(R.string.troca_turno_opcao, formatarDataHora(it.inicioEm), formatarHora(it.fimEm))
+            }.toTypedArray()
+
+            AlertDialog.Builder(this@AtividadePrincipal)
+                .setTitle(R.string.troca_escolher_turno_proprio)
+                .setItems(propriosLabels) { _, proprioIndex ->
+                    val proprio = proprios[proprioIndex]
+                    val disponiveis = opcoes.turnosDisponiveis
+                    val disponiveisLabels = disponiveis.map {
+                        getString(R.string.troca_turno_opcao, formatarDataHora(it.inicioEm), formatarHora(it.fimEm))
+                    }.toTypedArray()
+
+                    AlertDialog.Builder(this@AtividadePrincipal)
+                        .setTitle(R.string.troca_escolher_outro_turno)
+                        .setItems(disponiveisLabels) { _, alvoIndex ->
+                            val alvo = disponiveis[alvoIndex]
+                            val nota = EditText(this@AtividadePrincipal).apply {
+                                hint = getString(R.string.troca_nota_hint)
+                                inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                                    android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                                    android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                                minLines = 2
+                                maxLines = 4
+                                filters = arrayOf(android.text.InputFilter.LengthFilter(500))
+                            }
+
+                            AlertDialog.Builder(this@AtividadePrincipal)
+                                .setTitle(R.string.troca_confirmar_pedido)
+                                .setMessage(
+                                    getString(
+                                        R.string.troca_confirmar_mensagem,
+                                        formatarDataHora(proprio.inicioEm),
+                                        formatarDataHora(alvo.inicioEm)
+                                    )
+                                )
+                                .setView(nota)
+                                .setNegativeButton(R.string.voltar, null)
+                                .setPositiveButton(R.string.enviar_pedido) { _, _ ->
+                                    val tokenAtual = tokenAcesso
+                                    val chaveAtual = chaveDispositivoQuiosque
+                                    if (tokenAtual.isNullOrBlank() || chaveAtual.isNullOrBlank()) {
+                                        limparSessao(false)
+                                        return@setPositiveButton
+                                    }
+                                    executarPedido(
+                                        request = {
+                                            ClienteApi.service.criarPedidoTroca(
+                                                "Bearer $tokenAtual",
+                                                chaveAtual,
+                                                PedidoCriarTroca(
+                                                    requerenteTurnoId = proprio.id,
+                                                    alvoTurnoId = alvo.id,
+                                                    nota = nota.text.toString().trim().takeIf { it.isNotEmpty() }
+                                                )
+                                            )
+                                        }
+                                    ) {
+                                        mostrarMensagem(getString(R.string.troca_pedido_enviado))
+                                        carregarPedidosTroca()
+                                    }
+                                }
+                                .show()
+                        }
+                        .setNegativeButton(R.string.voltar, null)
+                        .show()
+                }
+                .setNegativeButton(R.string.fechar, null)
                 .show()
         }
     }
@@ -540,15 +901,20 @@ class AtividadePrincipal : AppCompatActivity()
     /** Limpa os dados da sessão atual do quiosque. */
     private fun limparSessao(limparMensagem: Boolean)
     {
+        // Invalida primeiro os pedidos e callbacks da sessão anterior, incluindo um login ainda pendente.
+        geracaoSessao++
+        colaboradorAtual?.id?.let { NotificadorTurno.cancelarDoColaborador(this, it) }
         tokenAcesso = null
         ArmazemSessaoQuiosque.limpar(this)
         colaboradorAtual = null
         estadoAtual = null
-        controlaPausas = false
         binding.painelAcoes.visibility = View.GONE
         binding.painelInicioSessao.visibility = View.VISIBLE
+        colaboradorSelecionado = null
+        adaptadorColaboradores.atualizar(itensColaboradores, null)
+        binding.campoCodigoColaborador.setText("")
         binding.campoPin.setText("")
-        binding.btnPausa.visibility = View.GONE
+        definirOcupado(false)
         if (limparMensagem) binding.txtMensagem.text = ""
     }
 
@@ -564,16 +930,17 @@ class AtividadePrincipal : AppCompatActivity()
     private fun definirOcupado(busy: Boolean)
     {
         binding.progresso.visibility = if (busy) View.VISIBLE else View.GONE
-        binding.btnEntrar.isEnabled = !busy && colaboradorSelecionado != null
+        binding.btnEntrar.isEnabled = !busy
         val picagemPermitida = estadoAtual?.proximaAcao?.let { action ->
             action == "entrada" ||
                 action == "saida" ||
                 action == "fim_pausa"
         } == true
         binding.btnPicar.isEnabled = !busy && picagemPermitida
-        binding.btnPausa.isEnabled = !busy && controlaPausas
         binding.btnHorario.isEnabled = !busy && colaboradorAtual?.podeVerProprioHorario == true
+        binding.btnConsultarStock.isEnabled = !busy && tokenAcesso != null && chaveDispositivoQuiosque != null
         binding.listaColaboradores.isEnabled = !busy
+        binding.campoCodigoColaborador.isEnabled = !busy
         binding.campoPin.isEnabled = !busy
     }
 
@@ -581,18 +948,22 @@ class AtividadePrincipal : AppCompatActivity()
     private fun <T> executarPedido(
         request: suspend () -> Response<RespostaApi<T>>,
         aoNaoAutorizado: (() -> Unit)? = null,
+        validarGeracaoSessao: Boolean = true,
         onSuccess: (T) -> Unit
     ) {
         lifecycleScope.launch {
+            val geracaoPedido = geracaoSessao
+            pedidosAtivosPorGeracao[geracaoPedido] = (pedidosAtivosPorGeracao[geracaoPedido] ?: 0) + 1
+            definirOcupado(true)
             // O token do colaborador dura poucos minutos; um 401 com sessão ativa significa que expirou.
             val tinhaSessao = tokenAcesso != null
-            definirOcupado(true)
             try
             {
                 val envelope = withContext(Dispatchers.IO) { request() }
+                if (validarGeracaoSessao && geracaoPedido != geracaoSessao) return@launch
                 if (!envelope.isSuccessful)
                 {
-                    val corpoErro = envelope.corpoErro()?.string()
+                    val corpoErro = envelope.errorBody()?.string()
                     val codigoErro = lerCodigoErroServidor(corpoErro)
                     val sessaoExpirada = tinhaSessao && envelope.code() == 401 &&
                         codigoErro != "quiosque_dispositivo_nao_autorizado"
@@ -620,9 +991,17 @@ class AtividadePrincipal : AppCompatActivity()
                 }
                 onSuccess(body.data)
             } catch (e: Exception) {
-                mostrarMensagem(mensagemErroRede(e), true)
+                if (!validarGeracaoSessao || geracaoPedido == geracaoSessao) {
+                    mostrarMensagem(mensagemErroRede(e), true)
+                }
             } finally {
-                definirOcupado(false)
+                val ativos = (pedidosAtivosPorGeracao[geracaoPedido] ?: 1) - 1
+                if (ativos <= 0) pedidosAtivosPorGeracao.remove(geracaoPedido)
+                else pedidosAtivosPorGeracao[geracaoPedido] = ativos
+                // Um finally antigo não pode desbloquear os controlos de uma sessão mais recente.
+                if (geracaoPedido == geracaoSessao) {
+                    definirOcupado((pedidosAtivosPorGeracao[geracaoSessao] ?: 0) > 0)
+                }
             }
         }
     }
@@ -662,11 +1041,11 @@ class AtividadePrincipal : AppCompatActivity()
 
     private fun formatarDataHora(value: String?): String
     {
-        return interpretarIso(value)?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale("pt", "PT"))) ?: "—"
+        return interpretarIso(value)?.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(Locale.getDefault())) ?: "—"
     }
 
     private fun formatarHora(value: String?): String
     {
-        return interpretarIso(value)?.format(DateTimeFormatter.ofPattern("HH:mm", Locale("pt", "PT"))) ?: "—"
+        return interpretarIso(value)?.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.getDefault())) ?: "—"
     }
 }

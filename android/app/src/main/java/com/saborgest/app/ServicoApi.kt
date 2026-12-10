@@ -26,6 +26,14 @@ interface ServicoApi
         @Query("q") query: String
     ): Response<RespostaApi<DadosProdutosStock>>
 
+    // Consulta um produto pelo código de barras na sessão autenticada do colaborador.
+    @GET("quiosque/produto-stock.php")
+    suspend fun produtoStockQuiosque(
+        @Header("Authorization") authorization: String,
+        @Header("X-Kiosk-Device-Key") chaveDispositivo: String,
+        @Query("codigo_barras") codigoBarras: String
+    ): Response<RespostaApi<DadosProdutosStockQuiosque>>
+
     // Cria um produto novo na lista de stock.
     @POST("gerencia/produtos-stock.php")
     suspend fun criarProdutoStock(
@@ -37,6 +45,7 @@ interface ServicoApi
     @POST("gerencia/movimentos-stock.php")
     suspend fun movimentoStock(
         @Header("Authorization") authorization: String,
+        @Header("Idempotency-Key") chaveIdempotencia: String,
         @Body body: PedidoMovimentoStock
     ): Response<RespostaApi<DadosMovimentoStock>>
 
@@ -67,6 +76,46 @@ interface ServicoApi
         @Header("X-Kiosk-Device-Key") chaveDispositivo: String,
         @Body body: PedidoPicagem
     ): Response<RespostaApi<DadosPicagem>>
+
+    // Consulta os pedidos de troca em que o colaborador autenticado participa.
+    @GET("quiosque/trocas.php")
+    suspend fun pedidosTroca(
+        @Header("Authorization") authorization: String,
+        @Header("X-Kiosk-Device-Key") chaveDispositivo: String,
+        @Query("opcoes") opcoes: Int? = null
+    ): Response<RespostaApi<DadosPedidosTroca>>
+
+    // Cria um pedido de troca; a API volta a validar os dois turnos antes de gravar.
+    @POST("quiosque/trocas.php")
+    suspend fun criarPedidoTroca(
+        @Header("Authorization") authorization: String,
+        @Header("X-Kiosk-Device-Key") chaveDispositivo: String,
+        @Body body: PedidoCriarTroca
+    ): Response<RespostaApi<Map<String, Any>>>
+
+    // Atualiza a preferência de partilha de turnos do próprio colaborador autenticado.
+    @POST("quiosque/trocas.php")
+    suspend fun definirDisponibilidadeTrocas(
+        @Header("Authorization") authorization: String,
+        @Header("X-Kiosk-Device-Key") chaveDispositivo: String,
+        @Body body: PedidoDisponibilidadeTroca
+    ): Response<RespostaApi<Map<String, Any>>>
+
+    // Consulta a caixa de notificações do próprio colaborador.
+    @GET("quiosque/notificacoes.php")
+    suspend fun notificacoes(
+        @Header("Authorization") authorization: String,
+        @Header("X-Kiosk-Device-Key") chaveDispositivo: String,
+        @Query("nao_lidas") apenasNaoLidas: Int? = null
+    ): Response<RespostaApi<DadosNotificacoes>>
+
+    // Marca uma notificação ou todas as notificações como lidas.
+    @POST("quiosque/notificacoes.php")
+    suspend fun atualizarNotificacoes(
+        @Header("Authorization") authorization: String,
+        @Header("X-Kiosk-Device-Key") chaveDispositivo: String,
+        @Body body: PedidoAtualizarNotificacoes
+    ): Response<RespostaApi<Map<String, Any>>>
 
     // Devolve o horário do colaborador para o mês indicado.
     @GET("quiosque/horario.php")

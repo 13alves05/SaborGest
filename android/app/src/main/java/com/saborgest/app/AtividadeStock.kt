@@ -1,8 +1,11 @@
 package com.saborgest.app
 
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.view.WindowManager
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.gson.JsonParser
@@ -14,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import retrofit2.Response
 import java.util.Locale
+import java.util.UUID
 
 /*
  * Este ecrã trata da gestão de stock na aplicação Android.
@@ -24,8 +28,13 @@ class AtividadeStock : AppCompatActivity()
     private lateinit var binding: AtividadeStockBinding
 
     private var token: String? = null
+    private var gerenteId: Int? = null
+    private var estabelecimentoId: Int? = null
     private var product: ProdutoStock? = null
     private var pedidoEmCurso = false
+    private var movimentoPendente: ArmazemSessaoGerencia.MovimentoPendente? = null
+    private var movimentoPendenteIndisponivel = false
+    private var dialogoMovimentoPendenteVisivel = false
 
     // A leitura do código de barras usa a câmara do dispositivo.
     private val scanner = registerForActivityResult(ScanContract()) { result ->
@@ -47,14 +56,42 @@ class AtividadeStock : AppCompatActivity()
         setContentView(binding.root)
 
         definirOuvintes()
+        try {
+            movimentoPendente = ArmazemSessaoGerencia.carregarMovimentoPendente(this)
+        } catch (_: Exception) {
+            movimentoPendenteIndisponivel = true
+        }
+        restaurarSessaoGuardada()
         definirOcupado(false)
+        perguntarRetomarMovimentoPendente()
     }
 
     /** Liga os botões do ecrã às ações de stock. */
     private fun definirOuvintes()
     {
+        binding.campoCodigoBarras.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int)
+            {
+                val produtoSelecionado = product ?: return
+                if (produtoSelecionado.barcode != s?.toString()?.trim())
+                {
+                    product = null
+                    binding.campoQuantidade.text.clear()
+                    mostrarMensagem(getString(R.string.pesquise_produto_primeiro), error = true)
+                }
+            }
+
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+
         binding.btnEntrar.setOnClickListener {
             login()
+        }
+
+        binding.btnVoltarMenu.setOnClickListener {
+            finish()
         }
 
         binding.btnTerminarSessao.setOnClickListener {
@@ -88,7 +125,7 @@ class AtividadeStock : AppCompatActivity()
         }
     }
 
-    // A sessão de gerência fica apenas em memória e é validada pelo servidor.
+    // A sessão de gerência é guardada cifrada no Keystore e validada pelo servidor.
     /** Valida as credenciais da gerência e inicia a sessão. */
     private fun login()
     {
@@ -110,16 +147,40 @@ class AtividadeStock : AppCompatActivity()
             mensagemErroRede = getString(R.string.erro_login_rede)
         ) { result ->
             token = result.token
+            gerenteId = result.user.id
+            estabelecimentoId = result.user.estabelecimentoId
             binding.campoPalavraPasse.setText("")
+            val guardada = runCatching {
+                ArmazemSessaoGerencia.guardar(this, result.token, result.expiraEm, result.user.id, result.user.estabelecimentoId)
+            }.isSuccess
 
-            mostrarMensagem(getString(R.string.sessao_stock_iniciada))
+            mostrarMensagem(
+                getString(if (guardada) R.string.sessao_stock_iniciada else R.string.sessao_gerencia_nao_guardada),
+                error = !guardada
+            )
+            perguntarRetomarMovimentoPendente()
         }
+    }
+
+    /** Recupera a sessão cifrada da gerência se o token ainda estiver dentro da validade local. */
+    private fun restaurarSessaoGuardada()
+    {
+        val sessao = ArmazemSessaoGerencia.carregar(this) ?: return
+        token = sessao.token
+        gerenteId = sessao.gerenteId
+        estabelecimentoId = sessao.estabelecimentoId
+        mostrarMensagem(getString(R.string.sessao_gerencia_recuperada))
     }
 
     // O código de barras identifica um artigo já criado no painel Web.
     /** Procura um produto pelo código de barras indicado. */
     private fun procurarProduto(barcode: String)
     {
+        // Uma nova pesquisa invalida sempre a seleção anterior, mesmo que a rede falhe.
+        product = null
+        binding.campoQuantidade.text.clear()
+        mostrarMensagem(getString(R.string.pesquise_produto_primeiro), error = true)
+
         if (barcode.isBlank())
         {
             mostrarMensagem(getString(R.string.codigo_barras_obrigatorio), error = true)
@@ -183,7 +244,15 @@ class AtividadeStock : AppCompatActivity()
     /** Envia à API um movimento de entrada, saída ou desperdício. */
     private fun guardarMovimento(type: String)
     {
-        val authorization = authorization() ?: return
+        if (movimentoPendenteIndisponivel) {
+            perguntarRetomarMovimentoPendente()
+            return
+        }
+        if (movimentoPendente != null) {
+            perguntarRetomarMovimentoPendente()
+            return
+        }
+        if (authorization() == null) return
         val produtoAtual = product
 
         if (produtoAtual == null)
@@ -202,37 +271,207 @@ class AtividadeStock : AppCompatActivity()
             return
         }
 
+        val identidadeGerente = gerenteId
+        val identidadeEstabelecimento = estabelecimentoId
+        if (identidadeGerente == null || identidadeEstabelecimento == null) {
+            mostrarMensagem(getString(R.string.login_necessario_stock), error = true)
+            return
+        }
+
+        val pendente = ArmazemSessaoGerencia.MovimentoPendente(
+            chave = UUID.randomUUID().toString(),
+            gerenteId = identidadeGerente,
+            estabelecimentoId = identidadeEstabelecimento,
+            produtoId = produtoAtual.id,
+            codigoBarras = produtoAtual.barcode.orEmpty(),
+            nomeProduto = produtoAtual.nome,
+            unidade = produtoAtual.unit,
+            tipo = type,
+            quantidade = quantity,
+            nota = "Registado na aplicação Android"
+        )
+
+        try {
+            // A chave e o payload ficam cifrados no dispositivo antes de qualquer pedido HTTP.
+            ArmazemSessaoGerencia.guardarMovimentoPendente(this, pendente)
+            movimentoPendente = pendente
+        } catch (_: Exception) {
+            mostrarMensagem(
+                getString(R.string.stock_pendente_guardar_falhou),
+                error = true
+            )
+            return
+        }
+
+        enviarMovimentoPendente()
+    }
+
+    // Reenvia exatamente o mesmo payload e a mesma chave até existir uma resposta confirmada.
+    private fun enviarMovimentoPendente()
+    {
+        val authorization = authorization() ?: return
+        val pendente = movimentoPendente ?: return
+        if (pendente.gerenteId != gerenteId || pendente.estabelecimentoId != estabelecimentoId) {
+            mostrarMensagem(getString(R.string.stock_pendente_outra_conta), error = true)
+            return
+        }
+
         request(
             call = {
                 ClienteApi.service.movimentoStock(
                     authorization,
+                    pendente.chave,
                     PedidoMovimentoStock(
-                        produtoId = produtoAtual.id,
-                        tipoMovimento = type,
-                        quantity = quantity,
-                        note = "Registado na aplicação Android"
+                        produtoId = pendente.produtoId,
+                        tipoMovimento = pendente.tipo,
+                        quantity = pendente.quantidade,
+                        note = pendente.nota
                     )
                 )
             },
-            mensagemErroRede =
-                getString(R.string.erro_movimento_stock)
+            mensagemErroRede = getString(R.string.erro_movimento_stock),
+            onHttpFailure = { _, codigo ->
+                // Só descartamos a chave quando a API identifica uma rejeição anterior à gravação.
+                // Códigos desconhecidos, conflito de chave, 401/403 e respostas ambíguas preservam-na.
+                val rejeicaoSemGravacao = codigo in setOf(
+                    "tipo_movimento_invalido",
+                    "quantidade_invalida",
+                    "nota_invalida",
+                    "precisao_quantidade_invalida",
+                    "chave_idempotencia_obrigatoria",
+                    "chave_idempotencia_invalida",
+                    "produto_nao_encontrado",
+                    "quantidade_stock_invalida",
+                    "stock_ficaria_negativo",
+                    "limite_stock_excedido"
+                )
+                if (rejeicaoSemGravacao) {
+                    ArmazemSessaoGerencia.limparMovimentoPendente(this)
+                    movimentoPendente = null
+                }
+            },
+            onNetworkFailure = {
+                perguntarRetomarMovimentoPendente()
+            }
         ) { result ->
-            binding.campoQuantidade.setText("")
-
-            // A resposta já contém o stock final; não é necessário repetir o pedido.
-            product = produtoAtual.copy(
-                quantity = result.quantidadeDepois,
-                stockBaixo = result.stockBaixo
-            )
-
-            mostrarMensagem(
+            val mensagem = if (result.repetido) {
+                getString(R.string.stock_movimento_ja_registado) +
+                    " " + formatarQuantidade(result.quantidadeDepois) +
+                    " " + pendente.unidade + ". " +
+                    getString(R.string.stock_repesquisar_atual)
+            } else {
                 result.mensagem +
-                    " " + getString(R.string.stock_atual) + ": " +
+                    " " + getString(R.string.stock_depois_movimento) + " " +
                     formatarQuantidade(result.quantidadeDepois) +
-                    " " +
-                    produtoAtual.unit +
+                    " " + pendente.unidade +
                     if (result.stockBaixo) "\n" + getString(R.string.aviso_stock_baixo) else ""
+            }
+
+            // Mostra primeiro o resultado; só depois remove a chave persistida.
+            mostrarMensagem(mensagem)
+            ArmazemSessaoGerencia.limparMovimentoPendente(this)
+            movimentoPendente = null
+            product = null
+            binding.campoQuantidade.text.clear()
+            binding.campoCodigoBarras.setText(pendente.codigoBarras)
+        }
+    }
+
+    private fun perguntarRetomarMovimentoPendente()
+    {
+        if (movimentoPendenteIndisponivel) {
+            perguntarReconciliacaoManual()
+            return
+        }
+        val pendente = movimentoPendente ?: return
+        if (token.isNullOrBlank()) {
+            mostrarMensagem(
+                getString(R.string.stock_pendente_login),
+                error = true
             )
+            return
+        }
+        if (pendente.gerenteId != gerenteId || pendente.estabelecimentoId != estabelecimentoId) {
+            mostrarMensagem(getString(R.string.stock_pendente_outra_conta), error = true)
+            return
+        }
+        if (dialogoMovimentoPendenteVisivel || isFinishing || isDestroyed) return
+
+        dialogoMovimentoPendenteVisivel = true
+        AlertDialog.Builder(this)
+            .setTitle(R.string.stock_pendente_dialog_titulo)
+            .setMessage(
+                getString(R.string.stock_pendente_dialog_mensagem, pendente.nomeProduto)
+            )
+            .setPositiveButton(R.string.stock_pendente_verificar) { _, _ ->
+                enviarMovimentoPendente()
+            }
+            .setNeutralButton(R.string.stock_pendente_confirmado_historico) { _, _ ->
+                confirmarPendenciaNoHistorico()
+            }
+            .setNegativeButton(R.string.stock_pendente_mais_tarde, null)
+            .setOnDismissListener {
+                dialogoMovimentoPendenteVisivel = false
+            }
+            .show()
+    }
+
+    private fun perguntarReconciliacaoManual()
+    {
+        if (dialogoMovimentoPendenteVisivel || isFinishing || isDestroyed) return
+        dialogoMovimentoPendenteVisivel = true
+
+        AlertDialog.Builder(this)
+            .setTitle(R.string.stock_pendente_inacessivel_titulo)
+            .setMessage(
+                getString(R.string.stock_pendente_inacessivel_mensagem)
+            )
+            .setPositiveButton(R.string.stock_pendente_tentar_recuperar) { _, _ ->
+                try {
+                    movimentoPendente = ArmazemSessaoGerencia.carregarMovimentoPendente(this)
+                    movimentoPendenteIndisponivel = false
+                    mostrarMensagem(
+                        if (movimentoPendente == null) getString(R.string.stock_pendente_sem_registo)
+                        else getString(R.string.stock_pendente_recuperado)
+                    )
+                    binding.root.post { perguntarRetomarMovimentoPendente() }
+                } catch (_: Exception) {
+                    mostrarMensagem(
+                        getString(R.string.stock_pendente_recuperacao_falhou),
+                        error = true
+                    )
+                }
+            }
+            .setNeutralButton(R.string.stock_pendente_confirmado_historico) { _, _ ->
+                confirmarPendenciaNoHistorico()
+            }
+            .setNegativeButton(R.string.stock_pendente_mais_tarde, null)
+            .setOnDismissListener {
+                dialogoMovimentoPendenteVisivel = false
+            }
+            .show()
+    }
+
+    private fun confirmarPendenciaNoHistorico()
+    {
+        val pendente = movimentoPendente
+        if (!movimentoPendenteIndisponivel &&
+            (pendente == null || pendente.gerenteId != gerenteId || pendente.estabelecimentoId != estabelecimentoId)
+        ) {
+            mostrarMensagem(getString(R.string.stock_pendente_outra_conta), error = true)
+            return
+        }
+        if (token.isNullOrBlank()) {
+            mostrarMensagem(getString(R.string.stock_pendente_login_limpar), error = true)
+            return
+        }
+        try {
+            ArmazemSessaoGerencia.limparMovimentoPendente(this)
+            movimentoPendente = null
+            movimentoPendenteIndisponivel = false
+            mostrarMensagem(getString(R.string.stock_pendente_limpa))
+        } catch (_: Exception) {
+            mostrarMensagem(getString(R.string.stock_pendente_limpeza_falhou), error = true)
         }
     }
 
@@ -241,6 +480,9 @@ class AtividadeStock : AppCompatActivity()
     private fun logout()
     {
         token = null
+        gerenteId = null
+        estabelecimentoId = null
+        ArmazemSessaoGerencia.limpar(this)
         product = null
 
         binding.campoUtilizador.text.clear()
@@ -248,7 +490,13 @@ class AtividadeStock : AppCompatActivity()
         binding.campoCodigoBarras.text.clear()
         binding.campoQuantidade.text.clear()
 
-        mostrarMensagem(getString(R.string.sessao_terminada))
+        mostrarMensagem(
+            when {
+                movimentoPendenteIndisponivel -> getString(R.string.stock_pendente_inacessivel_logout)
+                movimentoPendente != null -> getString(R.string.stock_pendente_logout)
+                else -> getString(R.string.sessao_terminada)
+            }
+        )
         definirOcupado(false)
     }
 
@@ -270,7 +518,7 @@ class AtividadeStock : AppCompatActivity()
     /** Formata uma quantidade para apresentar no ecrã. */
     private fun formatarQuantidade(value: Double): String
     {
-        return String.format(Locale("pt", "PT"), "%.3f", value)
+        return String.format(Locale.getDefault(), "%.3f", value)
     }
 
     // Ativa os controlos adequados ao estado da sessão e dos pedidos.
@@ -326,6 +574,8 @@ class AtividadeStock : AppCompatActivity()
     private fun <T> request(
         call: suspend () -> Response<RespostaApi<T>>,
         mensagemErroRede: String = getString(R.string.erro_contacto_servidor),
+        onHttpFailure: ((Int, String?) -> Unit)? = null,
+        onNetworkFailure: (() -> Unit)? = null,
         onSuccess: (T) -> Unit
     )
     {
@@ -349,34 +599,46 @@ class AtividadeStock : AppCompatActivity()
 
                 if (!response.isSuccessful || body?.ok != true || body.data == null)
                 {
-                    val mensagem = try
+                    val erroServidor = try
                     {
                         JsonParser.parseString(
-                            response.corpoErro()?.string() ?: ""
-                        )
-                            .asJsonObject
-                            .getAsJsonObject("erro")
-                            ?.get("mensagem")
-                            ?.asString
+                            response.errorBody()?.string() ?: ""
+                        ).asJsonObject.getAsJsonObject("erro")
                     }
                     catch (_: Exception)
                     {
                         null
                     }
-
-                    val mensagemErro = mensagem
+                    val codigoErro = erroServidor?.get("codigo")
+                        ?.takeUnless { it.isJsonNull }
+                        ?.asString
+                    val mensagemErro = erroServidor?.get("mensagem")
+                        ?.takeUnless { it.isJsonNull }
+                        ?.asString
                         ?: body?.error?.mensagem
                         ?: getString(R.string.erro_pedido_stock)
 
-                    if (tinhaSessao && (response.code() == 401 || response.code() == 403))
+                    onHttpFailure?.invoke(response.code(), codigoErro)
+                    if (response.code() >= 500 || response.isSuccessful) {
+                        onNetworkFailure?.invoke()
+                    }
+
+                    if (tinhaSessao && response.code() == 401)
                     {
                         token = null
+                        gerenteId = null
+                        estabelecimentoId = null
+                        ArmazemSessaoGerencia.limpar(this@AtividadeStock)
                         product = null
                         binding.campoPalavraPasse.setText("")
+                        binding.campoCodigoBarras.text.clear()
+                        binding.campoQuantidade.text.clear()
                         mostrarMensagem(getString(R.string.sessao_expirada_stock), error = true)
                     }
                     else
                     {
+                        // HTTP 403 indica falta de autorização para esta operação/estabelecimento;
+                        // não prova que o token expirou, por isso preservamos a sessão para logout explícito.
                         mostrarMensagem(mensagemErro, error = true)
                     }
 
@@ -388,6 +650,7 @@ class AtividadeStock : AppCompatActivity()
             catch (_: Exception)
             {
                 mostrarMensagem(mensagemErroRede, error = true)
+                onNetworkFailure?.invoke()
             }
             finally
             {

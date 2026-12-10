@@ -33,7 +33,7 @@ data class ItemColaborador(
 
 // Dados enviados para validar o PIN do colaborador.
 data class PedidoInicioSessaoQuiosque(
-    @SerializedName("colaborador_id") val colaboradorId: Int,
+    @SerializedName("colaborador_codigo") val colaboradorCodigo: String,
     val pin: String
 )
 
@@ -130,6 +130,7 @@ data class PedidoInicioSessaoGerente(
 data class DadosInicioSessaoGerente(
     val token: String,
     @SerializedName("token_tipo") val tipoToken: String = "Bearer",
+    @SerializedName("expira_entrada") val expiraEm: Int = 900,
     @SerializedName("gerente") val user: DadosGerente
 )
 
@@ -137,7 +138,8 @@ data class DadosGerente(
     val id: Int,
     @SerializedName("utilizador") val username: String,
     @SerializedName("nome") val nome: String,
-    @SerializedName("papel") val role: String
+    @SerializedName("papel") val role: String,
+    @SerializedName("estabelecimento_id") val estabelecimentoId: Int = 0
 )
 
 // Dados de um produto e respetivo estado de stock.
@@ -154,6 +156,22 @@ data class ProdutoStock(
 
 data class DadosProdutosStock(
     @SerializedName("produtos") val produtos: List<ProdutoStock> = emptyList()
+)
+
+// Resposta limitada da consulta de stock do colaborador.
+// A API não expõe o ID interno do produto neste endpoint.
+data class ProdutoStockConsulta(
+    @SerializedName("codigo_barras") val barcode: String?,
+    @SerializedName("nome") val nome: String,
+    @SerializedName("categoria") val category: String?,
+    @SerializedName("unidade") val unit: String,
+    @SerializedName("quantidade") val quantity: Double,
+    @SerializedName("minimo_quantidade") val quantidadeMinima: Double,
+    @SerializedName("stock_baixo") val stockBaixo: Boolean = false
+)
+
+data class DadosProdutosStockQuiosque(
+    @SerializedName("produtos") val produtos: List<ProdutoStockConsulta> = emptyList()
 )
 
 // Dados necessários para criar um produto.
@@ -179,5 +197,70 @@ data class DadosMovimentoStock(
     @SerializedName("quantidade_antes") val quantidadeAntes: Double,
     @SerializedName("quantidade_depois") val quantidadeDepois: Double,
     @SerializedName("stock_baixo") val stockBaixo: Boolean,
+    @SerializedName("repetido") val repetido: Boolean = false,
     @SerializedName("mensagem") val mensagem: String
+)
+
+
+// Pedido de troca em que o colaborador autenticado participa.
+data class DadosPedidosTroca(
+    @SerializedName("pedidos") val pedidos: List<ItemPedidoTroca> = emptyList(),
+    @SerializedName("turnos_proprios") val turnosProprios: List<ItemTurnoTroca> = emptyList(),
+    @SerializedName("turnos_disponiveis") val turnosDisponiveis: List<ItemTurnoTroca> = emptyList(),
+    @SerializedName("aceita_trocas_turno") val aceitaTrocasTurno: Boolean = false
+)
+
+data class ItemTurnoTroca(
+    val id: Int,
+    @SerializedName("inicio_em") val inicioEm: String,
+    @SerializedName("fim_em") val fimEm: String
+)
+
+data class PedidoCriarTroca(
+    val acao: String = "request",
+    @SerializedName("requerente_turno_id") val requerenteTurnoId: Int,
+    @SerializedName("alvo_turno_id") val alvoTurnoId: Int,
+    @SerializedName("pedido_nota") val nota: String? = null
+)
+
+data class PedidoDisponibilidadeTroca(
+    val acao: String = "definir_disponibilidade",
+    @SerializedName("aceita_trocas_turno") val aceita: Boolean
+)
+
+data class ItemPedidoTroca(
+    val id: Int,
+    @SerializedName("requerente_primeiro_nome") val requerentePrimeiroNome: String,
+    @SerializedName("requerente_ultimo_nome") val requerenteUltimoNome: String,
+    @SerializedName("alvo_primeiro_nome") val alvoPrimeiroNome: String,
+    @SerializedName("alvo_ultimo_nome") val alvoUltimoNome: String,
+    @SerializedName("requerente_inicio_em") val requerenteInicioEm: String,
+    @SerializedName("alvo_inicio_em") val alvoInicioEm: String,
+    val estado: String,
+    @SerializedName("pedido_nota") val notaPedido: String? = null,
+    @SerializedName("decisao_nota") val notaDecisao: String? = null,
+    @SerializedName("pedido_em") val pedidoEm: String? = null,
+    @SerializedName("decidido_em") val decididoEm: String? = null
+)
+
+
+// Caixa de notificações do colaborador autenticado.
+data class DadosNotificacoes(
+    @SerializedName("notificacoes") val notificacoes: List<ItemNotificacao> = emptyList(),
+    @SerializedName("nao_lidas") val naoLidas: Int = 0
+)
+
+data class ItemNotificacao(
+    val id: Int,
+    val tipo: String,
+    val titulo: String,
+    val mensagem: String,
+    @SerializedName("turno_id") val turnoId: Int? = null,
+    @SerializedName("criado_em") val criadoEm: String,
+    @SerializedName("lida_em") val lidaEm: String? = null
+)
+
+data class PedidoAtualizarNotificacoes(
+    val acao: String,
+    val id: Int? = null
 )
