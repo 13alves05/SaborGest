@@ -87,6 +87,26 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="15dp"
+                android:text="@string/codigo_colaborador_label"
+                android:textColor="#514B45"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/campoCodigoColaborador"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginTop="5dp"
+                android:hint="@string/codigo_colaborador_hint"
+                android:inputType="textCapCharacters"
+                android:maxLength="24"
+                android:maxLines="1"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="15dp"
                 android:text="@string/pin_pessoal"
                 android:textColor="#514B45"
                 android:textStyle="bold" />
@@ -99,6 +119,7 @@
                 android:autofillHints=""
                 android:hint="@string/pin_placeholder"
                 android:inputType="numberPassword"
+                android:saveEnabled="false"
                 android:maxLength="6"
                 android:importantForAutofill="no"
                 android:letterSpacing="0.25"
@@ -156,19 +177,18 @@
                 android:text="@string/registar_picagem" />
 
             <Button
-                android:id="@+id/btnPausa"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_marginTop="8dp"
-                android:text="@string/iniciar_pausa"
-                android:visibility="gone" />
-
-            <Button
                 android:id="@+id/btnHorario"
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
                 android:layout_marginTop="8dp"
                 android:text="@string/ver_horario" />
+
+            <Button
+                android:id="@+id/btnConsultarStock"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="8dp"
+                android:text="@string/stock_consulta_abrir" />
 
             <Button
                 android:id="@+id/btnTerminar"

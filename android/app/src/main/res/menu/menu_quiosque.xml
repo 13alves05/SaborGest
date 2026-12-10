@@ -7,6 +7,15 @@
         android:id="@+id/acao_stock"
         android:title="@string/menu_stock" />
     <item
+        android:id="@+id/acao_notificacoes"
+        android:title="@string/menu_notificacoes" />
+    <item
+        android:id="@+id/acao_trocas"
+        android:title="@string/menu_trocas" />
+    <item
+        android:id="@+id/acao_disponibilidade_trocas"
+        android:title="@string/menu_disponibilidade_trocas" />
+    <item
         android:id="@+id/acao_terminar_sessao"
         android:title="@string/menu_terminar_sessao" />
     <item
