@@ -89,6 +89,17 @@ internal object NotificadorTurno {
     }
 
     private fun apresentar(context: Context, id: Int, titulo: String, texto: String) {
+        // A verificação tem de estar junto da chamada: a permissão pode ser revogada
+        // depois da verificação feita pelo fluxo que pediu a notificação.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+
+        val gestor = NotificationManagerCompat.from(context)
+        if (!gestor.areNotificationsEnabled()) return
+
         criarCanal(context)
         val intent = Intent(context, AtividadePrincipal::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -108,6 +119,12 @@ internal object NotificadorTurno {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(id, notificacao) }
+
+        // A permissão pode mudar entre a verificação e a chamada.
+        try {
+            gestor.notify(id, notificacao)
+        } catch (_: SecurityException) {
+            return
+        }
     }
 }
