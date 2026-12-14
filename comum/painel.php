@@ -181,7 +181,7 @@ function painel_estrutura_inicio(string $titulo, bool $sessaoPagina = false): vo
     echo '<meta name="viewport" content="width=device-width, initial-scale=1">';
     echo '<title>' . h($titulo) . ' - SaborGest</title><link rel="icon" type="image/svg+xml" href="recursos/favicon.svg">';
     echo '<link rel="stylesheet" href="recursos/bootstrap.min.css">';
-    echo '<link rel="stylesheet" href="recursos/estilos.css"><script src="recursos/confirmar.js" defer></script><script src="recursos/logout-push.js" defer></script></head><body>';
+    echo '<link rel="stylesheet" href="recursos/styles.css"><script src="recursos/confirmar.js" defer></script><script src="recursos/logout-push.js" defer></script></head><body>';
     if (!$sessaoPagina) {
         echo '<header class="topbar"><a class="brand" href="index.php"><img src="recursos/saborgest-logo.svg" alt="SaborGest - Horários e assiduidade"></a>';
         echo '<div class="topbar-user d-flex align-items-center gap-3"><span>' . h($gerente['nome'] ?? 'Gerência') . '</span><form method="post" action="terminar-sessao.php" class="inline-form"><input type="hidden" name="token_csrf" value="' . h(painel_csrf_token()) . '"><button class="button button-quiet" type="submit">Terminar sessão</button></form></div></header>';
